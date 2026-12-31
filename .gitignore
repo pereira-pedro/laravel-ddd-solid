@@ -1,0 +1,11 @@
+.DS_Store
+.idea/
+.vscode/
+.env
+.env.*
+vendor/
+node_modules/
+__pycache__/
+.phpunit.cache/
+.pint.cache
+/audits/

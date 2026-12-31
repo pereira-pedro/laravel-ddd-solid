@@ -1,0 +1,4 @@
+interface:
+  display_name: "Laravel DDD & SOLID"
+  short_description: "Design and review Laravel code at your chosen level"
+  default_prompt: "Use $laravel-ddd-solid to review this Laravel operation at the project’s chosen level and identify the smallest changes that protect its business rules."

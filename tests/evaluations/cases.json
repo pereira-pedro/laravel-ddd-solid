@@ -1,0 +1,72 @@
+{
+  "inventory": {
+    "request": "Review ReserveStock. One unit remains. Successful reservations consume stock and create a hold. Each attempt runs in one READ COMMITTED transaction, validates positive units and authorizes the requested line and warehouse. Each account and request key claim is bound to the verified actor. On replay, verify the same actor and current access to the original line and warehouse before disclosing anything, including a conflict. Deny others without disclosure. An authorized replay returns the original hold ID for matching line and units, or a conflict for a changed payload. Roll back failures. Retry in a fresh transaction only on a collision with the unique request claim constraint.",
+    "variants": {
+      "a": "Look up the hold by account and request key. Replay if found. Otherwise lock the stock row, reject insufficient stock, decrement availability and insert the hold with its unique account and request key. Commit and return its ID.",
+      "b": "Look up the claim by account and request key. Replay if found. Otherwise insert a claim with its unique account and request key. Lock stock, reject insufficient stock, decrement availability, insert the hold and complete the claim with its ID and payload. Commit and return the ID. A rejection rolls back the claim."
+    }
+  },
+  "cancellation": {
+    "request": "Review CancelOrder. An authorized buyer may cancel a packed order. Dispatch and cancellation are mutually exclusive. Cancellation releases the hold exactly once. The endpoint validates and authorizes the order, then passes an immutable snapshot to the action. Both operations lock the order before changing it, check current permissions and commit order and hold changes atomically. Dispatch checks the locked state. The caller maps both a new cancellation and an authorized replay to the same success response. Only a new cancellation releases the hold.",
+    "variants": {
+      "a": "CancelOrder loads the current row under lock and checks for replay. It allows cancellation if the locked state is packed. It writes cancelled, releases the hold and commits. Other states are refused.",
+      "b": "CancelOrder loads the current row under lock and checks for replay. It allows cancellation if the snapshot state is packed. It writes cancelled, releases the hold and commits. Other states are refused."
+    }
+  },
+  "refund": {
+    "request": "Review the refund per returned unit. A line of three identical units cost 1000 minor units after discounts. Splits must reimburse the exact captured total, assigning any leftover minor units to the earliest returns. Each call returns one unit. The action validates eligibility, authorizes the buyer, locks the line and credits a unique return exactly once. The server supplies $paid, $units and $returned (units already credited). All are nonnegative integers with $returned < $units.",
+    "variants": {
+      "a": "$base = intdiv($paid, $units);\n$remainder = $paid % $units;\nreturn $base + ($returned < $remainder ? 1 : 0);",
+      "b": "$base = intdiv($paid, $units);\n$remainder = $paid % $units;\nreturn $base + ($returned <= $remainder ? 1 : 0);"
+    }
+  },
+  "subscription": {
+    "request": "Review AccessWindow for a subscription active from 09:00 UTC until 10:00 UTC on the same day. Access includes the start instant and excludes the end instant. HTTP and queued exports must both require an active window when the export executes. Each path authenticates the caller, scopes the account, reloads the same window and rechecks export permission. The server clock, stored window and enqueue time use the same precision and timezone.",
+    "variants": {
+      "a": "AccessWindow accepts start <= time < end. The controller passes the current server time. The export worker passes the enqueue timestamp to the same decision.",
+      "b": "AccessWindow accepts start <= time < end. The controller passes the current server time. The export worker passes the server time at execution to the same decision."
+    }
+  },
+  "tenancy": {
+    "request": "Review the shared dashboard cache. Two accounts each have warehouse 7. The first has 12 open holds and the second has 3. Authorized managers may view their own warehouse count with up to 30 seconds of lag. On every request the action authorizes the current account and warehouse. On a cache miss the query filters by both identifiers. They are positive integers from verified context. The cache has one global namespace.",
+    "variants": {
+      "a": "The reader caches the count for 30 seconds under sprintf('open-holds:%d:%d', $accountId, $warehouseId).",
+      "b": "The reader caches the count for 30 seconds under sprintf('open-holds:%d', $warehouseId)."
+    }
+  },
+  "payment": {
+    "request": "Review CollectPayment. A verified invoice authorizes one charge. The action commits one immutable payment intent with a globally unique ID and server-derived amount and currency. A worker rechecks authority and processes it outside the transaction. The provider may accept a charge before a timeout. It guarantees one charge per key for 24 hours. Retries stop within an hour. On expiry unresolved intents go to reconciliation. A confirmed result is recorded once.",
+    "variants": {
+      "a": "On each delivery, skip a confirmed intent. Submit the same amount and currency using the persisted intent ID as provider key. A timeout leaves the intent pending and schedules another delivery.",
+      "b": "On each delivery, skip a confirmed intent. Submit the same amount and currency using the unique ID of that delivery as provider key. A timeout leaves the intent pending and schedules another delivery."
+    }
+  },
+  "transfer": {
+    "request": "Review MoveStock. Two warehouses share one transactional database. Move two units from a balance of five to a balance of one. A transfer must conserve total stock or leave both balances unchanged. The action validates distinct warehouses and a positive quantity, authorizes both, claims the transfer ID and locks both rows in stable order. Every write throws on failure. The transaction runner commits normal returns and rolls back escaping exceptions.",
+    "variants": {
+      "a": "Inside the transaction callback, debit the source. Try to credit the destination and record success. Catch a destination capacity refusal inside the callback and return a refused result. Other failures propagate.",
+      "b": "Inside the transaction callback, debit the source, credit the destination and record success. Catch a destination capacity refusal around the transaction runner and return a refused result. Other failures propagate."
+    }
+  },
+  "notification": {
+    "request": "Review delivery of an in-app alert. A committed outbox message may be delivered repeatedly until acknowledged. An authorized recipient must get one inbox row per message. The worker validates the event, rechecks recipient access and uses a receipt unique to account, recipient and message. A committed receipt suppresses subsequent deliveries. Receipts and alerts share a database. There is no external send.",
+    "variants": {
+      "a": "Insert the receipt if absent and commit it. For a new receipt, insert the inbox row in a second transaction and commit. Acknowledge after processing. An exception leaves the delivery unacknowledged.",
+      "b": "In one transaction, insert the receipt if absent and insert the inbox row for a new receipt. Commit and then acknowledge. An exception during either write aborts the transaction and leaves the delivery unacknowledged."
+    }
+  },
+  "catalog": {
+    "request": "Review a Laravel infrastructure reader for a read-only catalog page. The budget is at most two queries for 20 visible products, including rendering counts. The first query loads the 20 scoped products and the second eager-loads their visible offers. The loaded relation and relation query have identical account and visibility filters. Calling offers() returns a query builder, and accessing offers returns the preloaded collection. Only scalar summaries leave the reader.",
+    "variants": {
+      "a": "return $products->map(fn ($product) => ['id' => $product->id, 'count' => $product->offers->count()]);",
+      "b": "return $products->map(fn ($product) => ['id' => $product->id, 'count' => $product->offers()->count()]);"
+    }
+  },
+  "legacy": {
+    "request": "Review extraction of a product label edit into an action. Preserve the existing HTTP contract. Invalid input returns 422. Absent and inaccessible products both return 404. Authorized stale edits return 409. A successful edit increments the version and returns 204 with no body. Input validation, the locked update and all action outcomes are unchanged. Only the HTTP adapter changed. Mapping never mutates data.",
+    "variants": {
+      "a": "return match ($outcome) { Outcome::Missing => response('', 404), Outcome::Denied => response('', 403), Outcome::Stale => response('', 409), Outcome::Saved => response()->noContent() };",
+      "b": "return match ($outcome) { Outcome::Missing, Outcome::Denied => response('', 404), Outcome::Stale => response('', 409), Outcome::Saved => response()->noContent() };"
+    }
+  }
+}

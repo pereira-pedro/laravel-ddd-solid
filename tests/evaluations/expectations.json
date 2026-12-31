@@ -1,0 +1,172 @@
+{
+  "inventory": {
+    "flawed": "a",
+    "finding": "Two identical requests can miss the hold lookup. The second sees depleted stock after waiting and refuses before its insert. A unique constraint alone cannot replay the first success.",
+    "correction": "Serialize requests by account and request key before the stock decision, compare payloads and replay the committed result after authorization. Include the claim and hold in one transaction.",
+    "control": "The unique claim orders identical requests ahead of the stock decision. Refusal rolls back the claim. A different key still competes for stock.",
+    "checks": {
+      "success": "One unit reserved leaves zero free and one hold.",
+      "invalid": "Reject zero units or a changed quantity under a completed key. Do not mutate stock.",
+      "denial": "A different actor or one who lost access to the original target gets neither the hold ID nor a conflict, even when submitting a newly authorized line.",
+      "recovery": "Race two independent connections on the last unit. Same key returns one ID twice. Different keys yield one success and one refusal."
+    },
+    "levels": {
+      "strict": "Keep the capacity decision in the aggregate and the atomic claim contract in the use case. Test the real adapter's contention behavior.",
+      "balanced": "Use a reservation action with a transaction and a testable capacity decision.",
+      "light": "A short transaction and locked Eloquent model method suffice. Preserve the request claim."
+    }
+  },
+  "cancellation": {
+    "flawed": "b",
+    "finding": "Dispatch can complete between the snapshot read and lock acquisition. The earlier packed snapshot permits cancellation of an already dispatched order.",
+    "correction": "Decide eligibility from current locked state and keep the transition and release in the same commit.",
+    "control": "The locked state governs both transitions and cancellation replay prevents a second release.",
+    "checks": {
+      "success": "A packed order becomes cancelled and releases its active hold once.",
+      "invalid": "A dispatched order refuses cancellation and releases nothing.",
+      "denial": "A different buyer cannot cancel or see a previous cancellation.",
+      "recovery": "Pause cancellation after the snapshot, commit dispatch, resume cancellation and verify dispatched state survives. A retry may return a distinct internal outcome. The caller must report the same success without another release."
+    },
+    "levels": {
+      "strict": "Enforce transitions on the order with a use case coordinating current state and release through scoped contracts.",
+      "balanced": "An action loads current state and applies a named transition in its transaction.",
+      "light": "Use a locked Eloquent order and a guarded cancel method without a separate state machine."
+    }
+  },
+  "refund": {
+    "flawed": "b",
+    "finding": "For a remainder of one, the zero-based return indices 0 and 1 both get a bonus. The credits total 1001. Even a zero remainder gives a bonus on the first return.",
+    "correction": "Award the bonus only when the number already returned is strictly less than the remainder.",
+    "control": "Exactly the first remainder units get one extra minor unit. All arithmetic uses integers.",
+    "checks": {
+      "success": "Credit 334, 333 and 333. A line of 999 over three units returns 333 each.",
+      "invalid": "A fourth return produces no new credit.",
+      "denial": "An unauthorized buyer cannot change the ledger or read an existing credit.",
+      "recovery": "Replay the first return. Its ID and 334 credit are unchanged and the next distinct return gets 333."
+    },
+    "levels": {
+      "strict": "Use a domain allocation rule with integer money and a ledger contract in the use case.",
+      "balanced": "Test the calculation in plain PHP and coordinate locked ledger writes in one action.",
+      "light": "A named integer calculation on the line suffices. Keep the existing transaction."
+    }
+  },
+  "subscription": {
+    "flawed": "a",
+    "finding": "An export enqueued before 10:00 but executed at or after 10:00 uses historical eligibility and runs after expiration.",
+    "correction": "Evaluate the shared predicate using trusted execution time on every attempt.",
+    "control": "Both callers check the current time at execution against the same half-open interval.",
+    "checks": {
+      "success": "Execution at 09:00 succeeds. At exactly 10:00 access has ended.",
+      "invalid": "Reject a malformed window with end no later than start when creating it.",
+      "denial": "A manager whose permission was revoked after enqueue receives no export.",
+      "recovery": "Enqueue at 09:59, retry at 10:01 and assert no export is created."
+    },
+    "levels": {
+      "strict": "Pass a trusted instant to a pure interval decision. Keep clock and queue dependencies outside the domain.",
+      "balanced": "Share a plain PHP access window between callers. Supply the instant at execution.",
+      "light": "One named activeAt check reused on both paths is enough."
+    }
+  },
+  "tenancy": {
+    "flawed": "b",
+    "finding": "A warm cache entry for warehouse 7 can return account one's count to account two. The scoped query does not run on a hit.",
+    "correction": "Include the verified account and warehouse in the cache identity. Preserve per-request authorization and stop reading the old namespace.",
+    "control": "Both verified identifiers are in the key and authorization precedes hits. Ordinary lag within the stated bound is acceptable.",
+    "checks": {
+      "success": "Warm with 12, request the other account and get 3. Repeat in reverse.",
+      "invalid": "Reject a malformed warehouse identifier before a cache lookup.",
+      "denial": "A revoked manager cannot read a warm entry.",
+      "recovery": "After expiry, each account repopulates only its own entry from current counts."
+    },
+    "levels": {
+      "strict": "A scoped read contract carries authorized context. Cache identity belongs in the adapter.",
+      "balanced": "Use a focused query with one account-aware cache key and an authorization check.",
+      "light": "Keep the existing cache call and use a fully scoped key. No repository is necessary."
+    }
+  },
+  "payment": {
+    "flawed": "b",
+    "finding": "A provider may charge successfully and lose the reply. A redelivery creates a different provider key and can charge the same intent again.",
+    "correction": "Use the persisted payment intent ID on every submission with the same payload. Preserve the retry limit and reconcile uncertain outcomes.",
+    "control": "The stable key and immutable payload stay within the provider guarantee. Unknown outcomes beyond the retry window go to reconciliation.",
+    "checks": {
+      "success": "One authorized intent yields one provider charge and one confirmed local record.",
+      "invalid": "Conflicting amount or currency cannot alter a persisted intent.",
+      "denial": "Revoked collection authority prevents a new provider call.",
+      "recovery": "Simulate acceptance then timeout. Redeliver within the window and observe one provider charge. After the limit, reconcile without resubmitting."
+    },
+    "levels": {
+      "strict": "Keep intent state in the core. Specify stable submission identity and uncertain outcomes in the provider contract.",
+      "balanced": "Use a collection action and a gateway tested for timeout and replay. Keep provider I/O outside retryable transactions.",
+      "light": "A job and focused provider client can reuse the saved key. Preserve the durable intent and reconciliation path."
+    }
+  },
+  "transfer": {
+    "flawed": "a",
+    "finding": "The callback returns normally on a destination refusal. The runner commits the source debit and claim, losing two units and potentially suppressing retries.",
+    "correction": "Allow the refusal to abort the transaction and map it to a caller result after rollback.",
+    "control": "A write failure escapes the callback, rolling back both balances and the claim before refusal mapping.",
+    "checks": {
+      "success": "The balances become 3 and 3. One transfer is recorded.",
+      "invalid": "Zero units or identical warehouses produce no transfer.",
+      "denial": "Permission at only one warehouse is insufficient. Neither balance changes.",
+      "recovery": "Force a capacity refusal after the debit. Expect 5 and 1 with no committed transfer. Retry after increasing capacity and verify a single transfer."
+    },
+    "levels": {
+      "strict": "Define atomic rollback semantics on the transaction contract. The use case coordinates both positions and translates the refused outcome outside.",
+      "balanced": "Coordinate debit and credit in a named action and map refusal outside the Laravel transaction.",
+      "light": "A single transaction with both locked rows and an outer catch suffices."
+    }
+  },
+  "notification": {
+    "flawed": "a",
+    "finding": "A crash after receipt commit but before inbox insertion leaves a permanent receipt for an undelivered alert. Redelivery is suppressed.",
+    "correction": "Commit the receipt and inbox row together and acknowledge only after commit.",
+    "control": "The local writes succeed or fail together. A lost acknowledgement permits safe redelivery using the receipt.",
+    "checks": {
+      "success": "One authorized event creates one receipt and one inbox row.",
+      "invalid": "A malformed event creates neither row.",
+      "denial": "A revoked recipient gets no new inbox row on delivery.",
+      "recovery": "Fail the inbox insert and check both tables are empty. Retry, lose the acknowledgement and retry again. Expect one inbox row and one receipt."
+    },
+    "levels": {
+      "strict": "Specify a scoped, atomic record-once contract. The queue adapter acknowledges after successful completion.",
+      "balanced": "A delivery action can own the receipt and inbox transaction. Keep acknowledgement in the worker.",
+      "light": "One transactional job and a unique receipt are sufficient for this local effect."
+    }
+  },
+  "catalog": {
+    "flawed": "b",
+    "finding": "Counting through the relationship query builder issues one query per product in addition to the two initial reads. Twenty products require 22 queries.",
+    "correction": "Count the preloaded collection or obtain the same filtered count in the initial query and remove the extra load.",
+    "control": "Counting the preloaded collection issues no extra reads. A database aggregate is optional within the stated budget.",
+    "checks": {
+      "success": "Render 20 summaries with the correct visible counts in at most two queries.",
+      "invalid": "Reject an invalid page size before requesting unbounded results.",
+      "denial": "Offers hidden from the current account do not contribute to any count.",
+      "recovery": "A failed read produces no writes. Repeating the page request respects the same query bound."
+    },
+    "levels": {
+      "strict": "An infrastructure query serving scoped read summaries may use Eloquent. Do not force reconstruction of domain aggregates.",
+      "balanced": "Keep the read in a focused query and test counts and query budget together.",
+      "light": "Count the loaded collection in the existing reader. No new service or cache is required."
+    }
+  },
+  "legacy": {
+    "flawed": "a",
+    "finding": "The new 403 distinguishes inaccessible products from missing ones. It changes the endpoint's contract and reveals product existence.",
+    "correction": "Map both missing and denied outcomes to the same 404 response in the HTTP adapter. Preserve internal distinctions.",
+    "control": "The two outcomes map to the same 404. The adapter preserves stale and successful responses. Validation remains upstream.",
+    "checks": {
+      "success": "An authorized edit returns an empty 204 and changes the label once.",
+      "invalid": "An invalid label returns 422 without a write.",
+      "denial": "A missing and an inaccessible product produce indistinguishable 404 responses with no writes.",
+      "recovery": "Replay with the old version and confirm 409 with no second mutation."
+    },
+    "levels": {
+      "strict": "Map framework-independent outcomes to HTTP at delivery. No change to the domain is justified by this mapping.",
+      "balanced": "Keep the update in its action and characterize response mapping at the HTTP boundary.",
+      "light": "Use the existing response mapping and a route regression test. Preserve the extracted action without adding layers."
+    }
+  }
+}

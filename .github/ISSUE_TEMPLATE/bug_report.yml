@@ -1,0 +1,48 @@
+name: Report a problem
+description: Reproduce an installation failure, missed defect, false alarm or misleading example.
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Use synthetic data only. Remove credentials, customer information, private paths and raw agent transcripts.
+        For vulnerabilities, follow SECURITY.md and keep details out of public issues.
+  - type: input
+    id: revision
+    attributes:
+      label: Skill revision
+      description: Give the commit ID from the source checkout or the installed version.
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment and installation
+      description: Include relevant client and model versions, installation method, PHP, Laravel and database versions.
+    validations:
+      required: true
+  - type: dropdown
+    id: level
+    attributes:
+      label: Project setting
+      options:
+        - Strict
+        - Balanced
+        - Light
+        - No file
+        - Unknown or unrelated
+    validations:
+      required: true
+  - type: textarea
+    id: reproduce
+    attributes:
+      label: Reproduction steps
+      description: Give the smallest synthetic input, command or prompt. For agent reports, say how you invoked the skill and whether it loaded.
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: Expected and observed behavior
+      description: Describe the rule, the result and how to verify the difference.
+    validations:
+      required: true
