@@ -4,13 +4,25 @@ The skill is a directory of instructions, references and PHP examples. It adds n
 
 ## Choose a source
 
-Start with a clean copy of a revision you have reviewed. Record the full result of `git rev-parse HEAD` in the skill checkout. To keep two versions for comparison, use [separate worktrees](../CONTRIBUTING.md#install-update-and-roll-back). All install commands below run in the **application** beside its `composer.json`.
+Start with a revision you have reviewed. For a local checkout, record the full result of `git rev-parse HEAD`. To keep two versions for comparison, use [separate worktrees](../CONTRIBUTING.md#install-update-and-roll-back). Run project installation commands in the **application** beside its `composer.json`.
 
 Choose a single owner for each install. Check for existing copies in `.agents/skills`, `.claude/skills`, `.cursor/skills` and `.ai/skills`. Move local customizations outside discovery directories before replacing anything. Check global skills for duplicates as well.
 
+### Codex user install
+
+The [Codex installer prompt](../README.md#codex-across-projects) uses the skill directory in the tagged release. The default destination is `$CODEX_HOME/skills/laravel-ddd-solid`, usually `~/.codex/skills/laravel-ddd-solid`. The installer refuses an existing destination. Use a project copy instead if teammates need the same checked-in files. Keep the level setting beside the app’s `composer.json` in either case.
+
 ### Skills CLI
 
-Use the [README commands](../README.md#install-locally). Review the proposed project, agent, scope and destination at the prompts. The first `npx` invocation can download the CLI and its dependencies. The [CLI documents telemetry and the opt-out](https://www.skills.sh/docs/cli). The examples set `DISABLE_TELEMETRY=1`.
+Use the [local checkout commands](../README.md#one-project) or the direct GitHub command below. Both install a project copy. Review the project, agent, scope and destination at the prompts. The first `npx` invocation can download the CLI and its dependencies.
+
+The README opts out of CLI reporting for each invocation. The command below uses your current settings. By default the [CLI reports install information](https://www.skills.sh/docs/cli) to skills.sh, which [uses it for discovery](https://www.skills.sh/docs/faq). To opt out, prefix the command with `DISABLE_TELEMETRY=1`. Respect any existing opt-out or organization policy.
+
+This example pins both the CLI and the [v0.1.0 commit](https://github.com/pereira-pedro/laravel-ddd-solid/commit/8cd6fcf1c43c72feec751c07276159b240daa6ac). For Cursor substitute `cursor` for `codex`. For Claude Code use `claude-code`.
+
+```sh
+npx skills@1.10.1 add pereira-pedro/laravel-ddd-solid@8cd6fcf1c43c72feec751c07276159b240daa6ac --skill laravel-ddd-solid --agent codex --copy
+```
 
 Skills CLI 1.10.1 with `--copy` puts Codex and Cursor in the same `.agents/skills` directory. One shared copy is sufficient there. The Claude Code target uses `.claude/skills`. Inspect the generated `skills-lock.json` and any ignore-file changes before committing. A local source path in the lockfile can include machine-specific directories. A copy installed with unattended confirmation replaced local edits and removed extra files inside the skill directory in our test. Leave prompts enabled and preserve your edits first.
 
@@ -48,6 +60,10 @@ Open a fresh agent session in the project. Test [explicit invocation](../README.
 > Use the `laravel-ddd-solid` skill for Laravel business operations. Resolve the project's level before proposing changes. Keep reviews read-only unless asked to edit.
 
 ## Update, roll back or remove
+
+For a **Codex user install**, move the previous copy outside all skill discovery directories first. Run the installer prompt with the new reviewed revision, restart Codex and repeat a read-only review. To roll back, move the new copy aside, restore the previous directory and restart Codex. Removing the user copy affects every project that relies on it.
+
+For a **project install**, follow these steps.
 
 1. Save the current skill directory, revision, lockfile and relevant ignore-file changes in a reviewed application commit or a private backup. Keep the project's `.laravel-ddd-solid` policy separate.
 2. Test the new source in a disposable app. Compare the installed files and configuration with the previous version. For PHP, move the old directory outside discovery paths before installing. For CLI copies, inspect the proposed replacement. For Boost, replace the custom source and resync.

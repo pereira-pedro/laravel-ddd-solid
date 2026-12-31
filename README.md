@@ -1,26 +1,41 @@
 # Laravel DDD & SOLID
 
-When a buyer retries a cancellation, will the warehouse release the hold twice? This [Agent Skill](skills/laravel-ddd-solid/SKILL.md) helps coding agents trace business rules through Laravel controllers, jobs and database writes. Your team chooses how much architectural separation to require. Every level asks the agent to check authorization, consistency, retries and tests.
+Two Laravel actions lock the same order. One can still cancel it after dispatch. **[Can you spot which one?](docs/review-challenge.md)** Try the review before installing anything.
 
-**[Community preview v0.1.0](https://github.com/pereira-pedro/laravel-ddd-solid/releases/tag/v0.1.0).** Try a [worked example](docs/working-example.md) or [test a review scenario](tests/evaluations/README.md). See [what has been verified](docs/verification.md) before adapting the examples.
+Laravel DDD & SOLID is an [Agent Skill](skills/laravel-ddd-solid/SKILL.md) for Codex, Claude Code and Cursor. It helps agents design and review business rules across controllers, queued jobs and Eloquent transactions. Your team chooses when a model method is enough, when a rule deserves plain PHP and when the use case should be independent of Laravel.
+
+[Community preview v0.1.0](https://github.com/pereira-pedro/laravel-ddd-solid/releases/tag/v0.1.0) · [Compare the designs](docs/working-example.md) · [See what was tested](docs/verification.md)
 
 ## Install locally
 
-Start in the Laravel application directory containing `composer.json`. If you don't already have a [reviewed checkout](CONTRIBUTING.md#install-update-and-roll-back), clone the preview alongside the app.
+Choose **one** installation method. Review the [skill source](https://github.com/pereira-pedro/laravel-ddd-solid/tree/v0.1.0/skills/laravel-ddd-solid) first. Check for existing user and project copies and back up any local edits.
+
+### Codex across projects
+
+Paste this into Codex to make the skill available across projects.
+
+```text
+$skill-installer install https://github.com/pereira-pedro/laravel-ddd-solid/tree/v0.1.0/skills/laravel-ddd-solid
+```
+
+Open a fresh Codex session in your Laravel app and [try a read-only review](#try-it). Skip the project install below. Each app still controls its own architecture level.
+
+### One project
+
+Start beside the Laravel application's `composer.json`. You can [install directly from GitHub with the Skills CLI](docs/installation.md#skills-cli) or use a reviewed checkout. For a local checkout, clone the preview alongside the app.
 
 ```sh
 git clone --branch v0.1.0 --depth 1 https://github.com/pereira-pedro/laravel-ddd-solid.git ../laravel-ddd-solid
 ```
 
-Check the source before running it. Pick **one** installation method. Back up existing copies and local edits first.
-
-With Node.js 22.20+ and the [Skills CLI](https://www.skills.sh/docs/cli), list the skill and install a project copy. These commands disable CLI telemetry. For Cursor replace `codex` with `cursor`. For Claude Code use `claude-code`.
+With Node.js 22.20+ and the [Skills CLI](https://www.skills.sh/docs/cli), list the skill and install a project copy. For Cursor replace `codex` with `cursor`. For Claude Code use `claude-code`.
 
 ```sh
-export DISABLE_TELEMETRY=1
-npx skills@1.10.1 add ../laravel-ddd-solid --list
-npx skills@1.10.1 add ../laravel-ddd-solid --skill laravel-ddd-solid --agent codex --copy
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add ../laravel-ddd-solid --list
+DISABLE_TELEMETRY=1 npx skills@1.10.1 add ../laravel-ddd-solid --skill laravel-ddd-solid --agent codex --copy
 ```
+
+These commands opt out of CLI telemetry.
 
 Alternatively, use PHP CLI 8.2+ from the application. This installer refuses existing destinations.
 
@@ -40,17 +55,25 @@ For **Laravel Boost** install into `.ai/skills` first and [check for conflicts b
 
 ## Try it
 
-From your application root, check the installed copy. Substitute the directory from the table if needed.
+Open a fresh session in your Laravel app. In Codex, use this prompt with a pull request or local diff. In other clients, select the skill as shown above and omit the `$` mention.
+
+> $laravel-ddd-solid Review this diff without editing. State the active level and its source. Trace one changed business rule across its callers. Separate behavior defects from design preferences. Give the smallest justified fix and one regression test, or explain why you would approve it.
+
+With no saved setting, expect `balanced (default)`. A useful review names the decision, the affected code and a test with an observable result. If you have no diff handy, [try the cancellation challenge](docs/review-challenge.md).
+
+To check the level yourself with PHP CLI 8.2+, run the command for your installation from the app root.
+
+**Project copy** · Substitute the directory from the table if needed.
 
 ```sh
 php .agents/skills/laravel-ddd-solid/scripts/level.php show
 ```
 
-With no saved setting, expect `balanced (default)`. Select the skill in your agent and ask for a read-only review.
+**Codex user copy**
 
-> State the active level and its source. Trace our reservation code. What happens when two buyers request the last unit? Show one regression test we could run. Keep files unchanged.
-
-A useful answer identifies the decision, the competing write and the expected stored result. If the code is missing, the agent should explain what it needs to inspect. To try the problem without a Laravel app, [follow the stock race](docs/stock-reservation.md).
+```sh
+php "${CODEX_HOME:-$HOME/.codex}/skills/laravel-ddd-solid/scripts/level.php" show
+```
 
 ## Set the project policy
 
@@ -64,7 +87,7 @@ Place one lowercase word in `.laravel-ddd-solid` beside the application's `compo
 
 Read [which book rules each level relaxes and why](skills/laravel-ddd-solid/references/tradeoffs.md). Each compromise includes its cost and a check for when to change the design. For example, a single Eloquent action can meet Balanced policy while only partially applying dependency inversion. Every level preserves authorization, one owner for each decision and consistent writes. [Compare the levels on the same review cases](tests/evaluations/principles.md).
 
-To create a new setting, run `php .agents/skills/laravel-ddd-solid/scripts/level.php init strict`. The helper refuses an existing file. Edit the file to switch levels. No reinstall is needed. A saved level governs implementation. You can compare levels in a read-only review.
+To create a new setting, replace `show` in your helper command with `init strict`, `init balanced` or `init light`. The helper refuses an existing file. Edit the file to switch levels. No reinstall is needed. A saved level governs implementation. You can compare levels in a read-only review.
 
 ## Explore and contribute
 
